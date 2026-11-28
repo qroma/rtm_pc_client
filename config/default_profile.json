@@ -1,0 +1,16 @@
+{
+  "k_cal": 2.33,
+  "gamma_squared": 0.0,
+  "T_rev_celsius": 25.0,
+  "grid": {
+    "x_min_mm": 0.0,
+    "x_max_mm": 100.0,
+    "y_min_mm": 0.0,
+    "y_max_mm": 100.0,
+    "step_mm": 5.0
+  },
+  "serial": {
+    "port": "",
+    "baudrate": 460800
+  }
+}
