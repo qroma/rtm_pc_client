@@ -5,7 +5,7 @@ radiometer.
 
 ## Requirements
 
-- Python 3.10 or newer
+- Python 3.11 or newer
 - A Windows serial port connected to the firmware for hardware operation
 
 ## Install

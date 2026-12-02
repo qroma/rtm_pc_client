@@ -1,10 +1,10 @@
-"""Parser and command helpers for the STM32 ASCII telemetry protocol."""
+"""Parser, encoder, diagnostics, and command helpers for the STM32 ASCII protocol."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import math
 import re
-from dataclasses import dataclass
 
 from .models import CorrectionFrame, TelemetryFrame
 
@@ -85,6 +85,28 @@ def parse_frame(line: str | bytes) -> TelemetryFrame | CorrectionFrame:
     raise FrameProtocolError(f"Unsupported frame type or field count: {fields[0]!r}")
 
 
+def encode_telemetry_frame(frame: TelemetryFrame) -> str:
+    """Serialize a TelemetryFrame into a CRC-protected ASCII wire line."""
+    payload = (
+        f"$RTM,{frame.frame_counter},{frame.timestamp_ms},{frame.mode},"
+        f"{int(frame.is_ready)},{frame.v_ant_mv:.4f},{frame.v_et_mv:.4f},"
+        f"{frame.dv_cor_mv:.4f},{frame.t_a_celsius:.4f},{frame.t_et_celsius:.3f},"
+        f"{frame.kappa_curr:.6f},{frame.tau_opt_sec:.3f},{frame.sigma_t_opt:.4f}"
+    )
+    checksum = crc16_ccitt(payload.encode("ascii"))
+    return f"{payload}*{checksum:04X}\r\n"
+
+
+def encode_correction_frame(frame: CorrectionFrame) -> str:
+    """Serialize a CorrectionFrame into a CRC-protected ASCII wire line."""
+    payload = (
+        f"$RTM_COR,{frame.timestamp_ms},{frame.dv_interp:.4f},"
+        f"{frame.t_a_interp_celsius:.4f},{frame.k_interp:.6f}"
+    )
+    checksum = crc16_ccitt(payload.encode("ascii"))
+    return f"{payload}*{checksum:04X}\r\n"
+
+
 def format_command(command: str, value: float | None = None) -> str:
     """Format a supported firmware command with its required line ending."""
     if command in {"START", "STOP", "CAL_ASYM"}:
@@ -119,3 +141,39 @@ def command_set_k_cal(value: float) -> str:
 
 def command_set_allowed_error(value: float) -> str:
     return format_command("DTDOP", value)
+
+
+@dataclass(slots=True)
+class LinkDiagnostics:
+    """Tracks frame counters, dropped telemetry frames, and CRC errors."""
+
+    total_live_frames: int = 0
+    total_correction_frames: int = 0
+    crc_errors: int = 0
+    dropped_frames: int = 0
+    _last_frame_counter: int | None = None
+
+    def register_frame(self, frame: TelemetryFrame | CorrectionFrame) -> int:
+        """Record a valid frame and return the number of missing live frames."""
+        if isinstance(frame, CorrectionFrame):
+            self.total_correction_frames += 1
+            return 0
+
+        self.total_live_frames += 1
+        gap = 0
+        if self._last_frame_counter is not None and frame.frame_counter > self._last_frame_counter + 1:
+            gap = frame.frame_counter - self._last_frame_counter - 1
+            self.dropped_frames += gap
+        self._last_frame_counter = frame.frame_counter
+        return gap
+
+    def register_error(self) -> None:
+        self.crc_errors += 1
+
+    def snapshot(self) -> dict[str, int]:
+        return {
+            "total_live_frames": self.total_live_frames,
+            "total_correction_frames": self.total_correction_frames,
+            "crc_errors": self.crc_errors,
+            "dropped_frames": self.dropped_frames,
+        }
