@@ -1,13 +1,17 @@
-"""Dialog for two-point detector calibration and switch-asymmetry calibration."""
+"""Dialog for two-point detector calibration (k_cal) and readiness threshold (dT_dop)."""
 
 from __future__ import annotations
+
+from typing import Callable
 
 from PyQt6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
     QFormLayout,
+    QHBoxLayout,
     QLabel,
+    QPushButton,
     QVBoxLayout,
     QWidget,
 )
@@ -16,42 +20,99 @@ from rtm_client.core.calibration import calibrate_k_cal
 
 
 class CalibrationDialog(QDialog):
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        current_k_cal: float = 2.33,
+        current_allowed_error: float = 0.2,
+        live_dv_provider: Callable[[], float | None] | None = None,
+    ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Radiometer calibration")
-        self.kappa = QDoubleSpinBox()
-        self.kappa.setRange(0.0001, 1_000_000.0)
-        self.kappa.setValue(1.0)
-        self.voltage_low = QDoubleSpinBox()
-        self.voltage_high = QDoubleSpinBox()
+        self.setWindowTitle("Two-Point Calibration & Readiness Threshold")
+        self.resize(420, 260)
+        self._live_dv_provider = live_dv_provider
+        self._computed_k_cal: float | None = None
+
         self.temperature_low = QDoubleSpinBox()
+        self.temperature_low.setRange(-273.15, 200.0)
+        self.temperature_low.setDecimals(2)
+        self.temperature_low.setValue(25.0)
+
+        self.voltage_low = QDoubleSpinBox()
+        self.voltage_low.setRange(-1_000_000.0, 1_000_000.0)
+        self.voltage_low.setDecimals(4)
+        self.voltage_low.setValue(0.0)
+
         self.temperature_high = QDoubleSpinBox()
-        for field in (self.voltage_low, self.voltage_high):
-            field.setRange(-1_000_000.0, 1_000_000.0)
-        for field in (self.temperature_low, self.temperature_high):
-            field.setRange(-273.15, 1_000_000.0)
+        self.temperature_high.setRange(-273.15, 200.0)
+        self.temperature_high.setDecimals(2)
+        self.temperature_high.setValue(42.0)
+
+        self.voltage_high = QDoubleSpinBox()
+        self.voltage_high.setRange(-1_000_000.0, 1_000_000.0)
+        self.voltage_high.setDecimals(4)
+        self.voltage_high.setValue(round(current_k_cal * 17.0, 4))
+
+        self.allowed_error = QDoubleSpinBox()
+        self.allowed_error.setRange(0.02, 5.0)
+        self.allowed_error.setSingleStep(0.05)
+        self.allowed_error.setDecimals(2)
+        self.allowed_error.setValue(current_allowed_error)
+
+        low_row = QHBoxLayout()
+        low_row.addWidget(self.voltage_low, stretch=1)
+        self.capture_low_btn = QPushButton("Capture live ΔV")
+        self.capture_low_btn.setEnabled(live_dv_provider is not None)
+        self.capture_low_btn.clicked.connect(lambda: self._capture_live(self.voltage_low))
+        low_row.addWidget(self.capture_low_btn)
+
+        high_row = QHBoxLayout()
+        high_row.addWidget(self.voltage_high, stretch=1)
+        self.capture_high_btn = QPushButton("Capture live ΔV")
+        self.capture_high_btn.setEnabled(live_dv_provider is not None)
+        self.capture_high_btn.clicked.connect(lambda: self._capture_live(self.voltage_high))
+        high_row.addWidget(self.capture_high_btn)
+
         form = QFormLayout()
-        form.addRow("Asymmetry κ", self.kappa)
-        form.addRow("Low-point signal", self.voltage_low)
-        form.addRow("Low-point temperature (°C)", self.temperature_low)
-        form.addRow("High-point signal", self.voltage_high)
-        form.addRow("High-point temperature (°C)", self.temperature_high)
-        self.result_label = QLabel("Enter two distinct calibration temperatures.")
-        buttons = QDialogButtonBox(
+        form.addRow("Cold reference T_cold (°C):", self.temperature_low)
+        form.addRow("Cold signal ΔV_cold:", low_row)
+        form.addRow("Hot reference T_hot (°C):", self.temperature_high)
+        form.addRow("Hot signal ΔV_hot:", high_row)
+        form.addRow("Allowed error ΔT_dop (°C):", self.allowed_error)
+
+        self.result_label = QLabel()
+        self.buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+
         layout = QVBoxLayout(self)
         layout.addLayout(form)
         layout.addWidget(self.result_label)
-        layout.addWidget(buttons)
-        self.voltage_low.valueChanged.connect(self._update_result)
-        self.voltage_high.valueChanged.connect(self._update_result)
-        self.temperature_low.valueChanged.connect(self._update_result)
-        self.temperature_high.valueChanged.connect(self._update_result)
+        layout.addWidget(self.buttons)
+
+        for field in (
+            self.voltage_low,
+            self.voltage_high,
+            self.temperature_low,
+            self.temperature_high,
+        ):
+            field.valueChanged.connect(self._update_result)
+
+        self._update_result()
+
+    def _capture_live(self, target: QDoubleSpinBox) -> None:
+        if self._live_dv_provider is None:
+            return
+        value = self._live_dv_provider()
+        if value is None:
+            self.result_label.setText("No live telemetry frames received yet.")
+            return
+        target.setValue(value)
 
     def _update_result(self) -> None:
+        ok_button = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
         try:
             value = calibrate_k_cal(
                 self.voltage_low.value(),
@@ -60,9 +121,15 @@ class CalibrationDialog(QDialog):
                 self.temperature_high.value(),
             )
         except ValueError as exc:
-            self.result_label.setText(str(exc))
+            self._computed_k_cal = None
+            self.result_label.setText(f"Invalid calibration: {exc}")
+            if ok_button is not None:
+                ok_button.setEnabled(False)
         else:
-            self.result_label.setText(f"k_cal = {value:.6g}")
+            self._computed_k_cal = value
+            self.result_label.setText(f"Calculated k_cal = {value:.6g} (ready to send)")
+            if ok_button is not None:
+                ok_button.setEnabled(True)
 
     @property
     def k_cal(self) -> float:
@@ -72,3 +139,7 @@ class CalibrationDialog(QDialog):
             self.voltage_high.value(),
             self.temperature_high.value(),
         )
+
+    @property
+    def allowed_error_celsius(self) -> float:
+        return float(self.allowed_error.value())
