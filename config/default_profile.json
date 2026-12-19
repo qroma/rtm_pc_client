@@ -1,7 +1,7 @@
 {
-  "k_cal": 2.33,
-  "gamma_squared": 0.0,
-  "T_rev_celsius": 25.0,
+  "k_cal": 11.707272727272725,
+  "gamma_squared": 0.03,
+  "T_rev_celsius": 25.1,
   "grid": {
     "x_min_mm": 0.0,
     "x_max_mm": 100.0,
@@ -10,7 +10,7 @@
     "step_mm": 5.0
   },
   "serial": {
-    "port": "",
+    "port": "COM3",
     "baudrate": 460800
   }
 }

@@ -177,3 +177,11 @@ class LinkDiagnostics:
             "crc_errors": self.crc_errors,
             "dropped_frames": self.dropped_frames,
         }
+
+    def reset(self) -> None:
+        """Reset all frame counters and drop tracking for a new study."""
+        self.total_live_frames = 0
+        self.total_correction_frames = 0
+        self.crc_errors = 0
+        self.dropped_frames = 0
+        self._last_frame_counter = None

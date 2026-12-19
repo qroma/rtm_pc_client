@@ -94,3 +94,13 @@ class LivePlotWidget(QWidget):
                 [(ts - origin) / 1000.0 for ts, _ in self._corrected],
                 [self._transform_temp(val) for _, val in self._corrected],
             )
+
+    def clear(self) -> None:
+        """Reset plot buffers, shared time origin, and visible time axis."""
+        self._raw.clear()
+        self._corrected.clear()
+        self._origin_ms = None
+        self._raw_curve.setData([], [])
+        self._corrected_curve.setData([], [])
+        self.plot.enableAutoRange(axis=pg.ViewBox.XAxis, enable=True)
+        self.plot.setXRange(0, 30, padding=0)

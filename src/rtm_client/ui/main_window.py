@@ -153,6 +153,9 @@ class MainWindow(QMainWindow):
         self.start_btn.clicked.connect(lambda: self._send(command_start()))
         self.stop_btn = QPushButton("Stop")
         self.stop_btn.clicked.connect(lambda: self._send(command_stop()))
+        self.reset_study_btn = QPushButton("Reset Study")
+        self.reset_study_btn.clicked.connect(self.reset_study)
+    
         self.cal_asym_btn = QPushButton("Calibrate κ")
         self.cal_asym_btn.clicked.connect(lambda: self._send(command_calibrate_asymmetry()))
         self.cal_two_pt_btn = QPushButton("Two-Point Cal...")
@@ -179,6 +182,7 @@ class MainWindow(QMainWindow):
             self.export_csv_btn,
             self.export_json_btn,
             self.azure_btn,
+            self.reset_study_btn,
         ):
             toolbar.addWidget(widget)
         toolbar.addStretch(1)
@@ -767,3 +771,43 @@ class MainWindow(QMainWindow):
         if self._upload_worker is not None and self._upload_worker.isRunning():
             self._upload_worker.wait(2000)
         super().closeEvent(event)
+
+    def reset_study(self, restart: bool = True) -> None:
+        """Start a fresh study session while keeping COM connection and calibration."""
+        self._latest_frame = None
+        self._recent_frames.clear()
+
+        session_id = datetime.now().strftime("rtm_%Y%m%d_%H%M%S")
+        self.session = SessionData(
+            session_id=session_id,
+            metadata={"profile": dict(self._profile)},
+        )
+        self.logger = SessionLogger(self.session)
+
+        # Clear live plot, 2D phantom scan, and Allan tab
+        self.live_plot.clear()
+        self.session.scan_points.clear()
+        self._refresh_thermogram()
+
+        self._allan_curve.setData([], [])
+        self._allan_low_curve.setData([], [])
+        self._allan_high_curve.setData([], [])
+        self._allan_opt_scatter.setData([])
+        self.allan_info_label.setText("Collect at least 16 live frames, then click Compute.")
+
+        # Reset status labels without dropping transport
+        self._set_ready_style(False)
+        self.metrics_label.setText(
+            "T_A: --.- °C | T_B: --.- °C | T_et: --.- °C | ΔV: -- | "
+            "κ: -.---- | τ_opt: -.-- s | σ_T: -.--- °C"
+        )
+        self.diag_label.setText("Live: 0 | COR: 0 | Drop: 0 | CRC err: 0")
+
+        if self.transport is not None and hasattr(self.transport, "reset_diagnostics"):
+            self.transport.reset_diagnostics()
+
+        if restart and self.transport is not None:
+            self._send(command_start())
+            self.status_bar.showMessage(f"New study started: {session_id}")
+        else:
+            self.status_bar.showMessage(f"Study reset: {session_id}")

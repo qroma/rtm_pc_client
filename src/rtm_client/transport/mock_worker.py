@@ -245,3 +245,10 @@ class MockWorker(QThread):
         self.requestInterruption()
         if self.isRunning():
             self.wait(1500)
+
+    def reset_diagnostics(self) -> None:
+        """Clear mock diagnostics, history buffer, and frame counter."""
+        self.diagnostics.reset()
+        self._history.clear()
+        self._frame_counter = 0
+        self.diagnostics_updated.emit(self.diagnostics.snapshot())

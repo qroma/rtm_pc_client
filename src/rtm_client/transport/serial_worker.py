@@ -95,3 +95,10 @@ class SerialWorker(QThread):
         self.requestInterruption()
         if self.isRunning():
             self.wait(1500)
+
+    def reset_diagnostics(self) -> None:
+        """Clear serial link diagnostics without reopening the COM port."""
+        self.diagnostics.reset()
+        self.diagnostics_updated.emit(self.diagnostics.snapshot())
+
+    
