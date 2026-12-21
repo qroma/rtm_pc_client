@@ -1,9 +1,10 @@
-# RTM PC Client — combined project files
+# RTM PC Client - Combined Project Source
 
-Generated as a temporary, read-only project snapshot. Each section identifies the original file name and location.
+Combined snapshot of the project source, configuration, tests, and documentation.
 
 <!-- File: .gitignore | Location: .gitignore -->
-```
+
+``
 .venv/
 venv/
 __pycache__/
@@ -20,58 +21,9 @@ dist/
 .vscode/
 ```
 
-<!-- File: README.md | Location: README.md -->
-````
-# RTM PC Client
-
-Desktop client for monitoring and analyzing telemetry from the RTM STM32
-radiometer.
-
-## Requirements
-
-- Python 3.11 or newer
-- A Windows serial port connected to the firmware for hardware operation
-
-## Install
-
-From this directory, create and activate a virtual environment, then install
-the project and its development dependencies:
-
-```powershell
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev]"
-```
-
-Alternatively, install dependencies from `requirements.txt`.
-
-## Run
-
-```powershell
-rtm-client
-```
-
-The application starts with the mock telemetry simulator. Choose **Serial
-port**, enter the port name (for example, `COM3`), and select **Connect** to use
-the STM32 device. Firmware serial commands and telemetry frames use the
-CRC-16-CCITT protocol documented by the firmware project.
-
-## Tests
-
-```powershell
-python -m pytest
-```
-
-## Configuration and exports
-
-The starter profile is in `config/default_profile.json`. Session data can be
-exported to CSV or JSON with the storage helpers. Azure uploads require an
-Azure Blob Storage connection string supplied by the calling application;
-credentials should not be committed to this repository.
-````
-
 <!-- File: default_profile.json | Location: config/default_profile.json -->
-```
+
+``json
 {
   "k_cal": 11.707272727272725,
   "gamma_squared": 0.03,
@@ -91,7 +43,8 @@ credentials should not be committed to this repository.
 ```
 
 <!-- File: pyproject.toml | Location: pyproject.toml -->
-```
+
+``toml
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
@@ -124,8 +77,80 @@ pythonpath = ["src"]
 testpaths = ["tests"]
 ```
 
-<!-- File: requirements.txt | Location: requirements.txt -->
+<!-- File: README.md | Location: README.md -->
+
+``
+# RTM PC Client
+
+Desktop client for monitoring and analyzing telemetry from the RTM STM32
+radiometer.
+
+## Requirements
+
+- Python 3.11 or newer
+- A Windows serial port connected to the firmware for hardware operation
+
+## Install
+
+From this directory, create and activate a virtual environment, then install
+the project and its development dependencies:
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
 ```
+
+Alternatively, install dependencies from `requirements.txt`.
+
+## Run
+
+```powershell
+rtm-client
+```
+
+The application starts disconnected. Choose **Mock simulator** for local
+testing or **Serial port**, enter the port name (for example, `COM3`), and
+select **Connect** to use the STM32 device. Firmware serial commands and
+telemetry frames use the CRC-16-CCITT protocol documented by the firmware
+project.
+
+## Features
+
+- Live operational and retrospectively corrected temperature plots.
+- Optional follow-live plotting with manual pan/zoom pause and resume.
+- Phantom-grid point capture, temperature interpolation, and anomaly detection.
+- Float64 Allan-deviation calculation and MCU/PC result comparison.
+- Session export to CSV or JSON and optional Azure Blob upload.
+- Mock or serial transport selection with stale transport callbacks removed
+  when switching or disconnecting.
+- `Reset Study` starts a fresh PC session and sends `CMD:RESET` to the active
+  mock or serial transport. Calibration profile values are preserved.
+
+## Transport behavior
+
+The mock transport implements the same START, STOP, RESET, calibration, KCAL,
+and DTDOP commands as the serial transport. Switching transports first resets
+the active device or mock, resets the PC study session, and then connects the
+selected transport.
+
+## Tests
+
+```powershell
+python -m pytest
+```
+
+## Configuration and exports
+
+The starter profile is in `config/default_profile.json`. Session data can be
+exported to CSV or JSON with the storage helpers. Azure uploads require an
+Azure Blob Storage connection string supplied by the calling application;
+credentials should not be committed to this repository.
+```
+
+<!-- File: requirements.txt | Location: requirements.txt -->
+
+``text
 azure-storage-blob>=12.19
 numpy>=1.26
 PyQt6>=6.6
@@ -135,20 +160,89 @@ scipy>=1.11
 pytest>=8.0
 ```
 
-<!-- File: __init__.py | Location: src/rtm_client/__init__.py -->
+<!-- File: dependency_links.txt | Location: src/rtm_client.egg-info/dependency_links.txt -->
+
+``text
+
 ```
+
+<!-- File: entry_points.txt | Location: src/rtm_client.egg-info/entry_points.txt -->
+
+``text
+[console_scripts]
+rtm-client = rtm_client.main:main
+```
+
+<!-- File: requires.txt | Location: src/rtm_client.egg-info/requires.txt -->
+
+``text
+azure-storage-blob>=12.19
+numpy>=1.26
+PyQt6>=6.6
+pyqtgraph>=0.13
+pyserial>=3.5
+scipy>=1.11
+
+[dev]
+pytest>=8.0
+```
+
+<!-- File: SOURCES.txt | Location: src/rtm_client.egg-info/SOURCES.txt -->
+
+``text
+README.md
+pyproject.toml
+src/rtm_client/__init__.py
+src/rtm_client/main.py
+src/rtm_client.egg-info/PKG-INFO
+src/rtm_client.egg-info/SOURCES.txt
+src/rtm_client.egg-info/dependency_links.txt
+src/rtm_client.egg-info/entry_points.txt
+src/rtm_client.egg-info/requires.txt
+src/rtm_client.egg-info/top_level.txt
+src/rtm_client/cloud/__init__.py
+src/rtm_client/cloud/azure_uploader.py
+src/rtm_client/core/__init__.py
+src/rtm_client/core/allan.py
+src/rtm_client/core/calibration.py
+src/rtm_client/core/models.py
+src/rtm_client/core/protocol.py
+src/rtm_client/core/spatial.py
+src/rtm_client/core/storage.py
+src/rtm_client/transport/__init__.py
+src/rtm_client/transport/mock_worker.py
+src/rtm_client/transport/serial_worker.py
+src/rtm_client/ui/__init__.py
+src/rtm_client/ui/calibration_dialog.py
+src/rtm_client/ui/live_plot_widget.py
+src/rtm_client/ui/main_window.py
+src/rtm_client/ui/thermogram_widget.py
+tests/test_protocol_and_math.py
+```
+
+<!-- File: top_level.txt | Location: src/rtm_client.egg-info/top_level.txt -->
+
+``text
+rtm_client
+```
+
+<!-- File: __init__.py | Location: src/rtm_client/__init__.py -->
+
+``python
 """Desktop client for the RTM STM32 radiometer."""
 
 __version__ = "0.1.0"
 ```
 
 <!-- File: __init__.py | Location: src/rtm_client/cloud/__init__.py -->
-```
+
+``python
 """Cloud session-export integrations."""
 ```
 
 <!-- File: azure_uploader.py | Location: src/rtm_client/cloud/azure_uploader.py -->
-```
+
+``python
 """Asynchronous upload of a serialized session to Azure Blob Storage."""
 
 from __future__ import annotations
@@ -176,12 +270,14 @@ async def upload_session(
 ```
 
 <!-- File: __init__.py | Location: src/rtm_client/core/__init__.py -->
-```
+
+``python
 """Data models, wire protocol, and radiometer analysis."""
 ```
 
 <!-- File: allan.py | Location: src/rtm_client/core/allan.py -->
-```
+
+``python
 """Float64 overlapping Allan deviation with dynamic octaves and MCU verification."""
 
 from __future__ import annotations
@@ -333,7 +429,8 @@ def compare_with_mcu(
 ```
 
 <!-- File: calibration.py | Location: src/rtm_client/core/calibration.py -->
-```
+
+``python
 """Detector scale calibration and antenna reflection correction."""
 
 from __future__ import annotations
@@ -393,7 +490,8 @@ def correct_reflection(
 ```
 
 <!-- File: models.py | Location: src/rtm_client/core/models.py -->
-```
+
+``python
 """Typed data structures shared by the client modules."""
 
 from __future__ import annotations
@@ -448,7 +546,8 @@ class SessionData:
 ```
 
 <!-- File: protocol.py | Location: src/rtm_client/core/protocol.py -->
-```
+
+``python
 """Parser, encoder, diagnostics, and command helpers for the STM32 ASCII protocol."""
 
 from __future__ import annotations
@@ -560,13 +659,13 @@ def encode_correction_frame(frame: CorrectionFrame) -> str:
 
 def format_command(command: str, value: float | None = None) -> str:
     """Format a supported firmware command with its required line ending."""
-    if command in {"START", "STOP", "CAL_ASYM"}:
+    if command in {"START", "STOP", "RESET", "CAL_ASYM"}:
         if value is not None:
             raise ValueError(f"{command} does not accept a value")
         return f"CMD:{command}\n"
     prefixes = {"KCAL": (0.01, 1.0e6), "DTDOP": (0.01, 5.0)}
     if command not in prefixes or value is None or not math.isfinite(value):
-        raise ValueError("Expected START, STOP, CAL_ASYM, KCAL=<value>, or DTDOP=<value>")
+        raise ValueError("Expected START, STOP, RESET, CAL_ASYM, KCAL=<value>, or DTDOP=<value>")
     lower, upper = prefixes[command]
     valid_range = lower < value < upper if command == "KCAL" else lower < value <= upper
     if not valid_range:
@@ -580,6 +679,10 @@ def command_start() -> str:
 
 def command_stop() -> str:
     return format_command("STOP")
+
+
+def command_reset() -> str:
+    return format_command("RESET")
 
 
 def command_calibrate_asymmetry() -> str:
@@ -628,10 +731,19 @@ class LinkDiagnostics:
             "crc_errors": self.crc_errors,
             "dropped_frames": self.dropped_frames,
         }
+
+    def reset(self) -> None:
+        """Reset all frame counters and drop tracking for a new study."""
+        self.total_live_frames = 0
+        self.total_correction_frames = 0
+        self.crc_errors = 0
+        self.dropped_frames = 0
+        self._last_frame_counter = None
 ```
 
 <!-- File: spatial.py | Location: src/rtm_client/core/spatial.py -->
-```
+
+``python
 """IDW scan interpolation and spatial-cluster Neyman-Pearson anomaly detection."""
 
 from __future__ import annotations
@@ -902,7 +1014,8 @@ def detect_anomaly_clusters(
 ```
 
 <!-- File: storage.py | Location: src/rtm_client/core/storage.py -->
-```
+
+``python
 """Session logging and CSV/JSON export helpers."""
 
 from __future__ import annotations
@@ -965,7 +1078,8 @@ class SessionLogger:
 ```
 
 <!-- File: main.py | Location: src/rtm_client/main.py -->
-```
+
+``python
 """Application entry point."""
 
 from __future__ import annotations
@@ -991,12 +1105,14 @@ if __name__ == "__main__":
 ```
 
 <!-- File: __init__.py | Location: src/rtm_client/transport/__init__.py -->
-```
+
+``python
 """Serial and simulated telemetry transports."""
 ```
 
 <!-- File: mock_worker.py | Location: src/rtm_client/transport/mock_worker.py -->
-```
+
+``python
 """STM32 telemetry simulator with OU switch drift, CMD handling, and CRC-16 roundtrip."""
 
 from __future__ import annotations
@@ -1150,6 +1266,13 @@ class MockWorker(QThread):
             self._measuring = False
             self.status_message.emit("[Mock] Measurement stopped")
             return []
+        if cmd == "CMD:RESET":
+            self._history.clear()
+            self._frame_counter = 0
+            self.diagnostics.reset()
+            self.diagnostics_updated.emit(self.diagnostics.snapshot())
+            self.status_message.emit("[Mock] Study reset")
+            return []
         if cmd == "CMD:CAL_ASYM":
             return self._calibrate_asymmetry()
         if cmd.startswith("CMD:KCAL="):
@@ -1244,10 +1367,18 @@ class MockWorker(QThread):
         self.requestInterruption()
         if self.isRunning():
             self.wait(1500)
+
+    def reset_diagnostics(self) -> None:
+        """Clear mock diagnostics, history buffer, and frame counter."""
+        self.diagnostics.reset()
+        self._history.clear()
+        self._frame_counter = 0
+        self.diagnostics_updated.emit(self.diagnostics.snapshot())
 ```
 
 <!-- File: serial_worker.py | Location: src/rtm_client/transport/serial_worker.py -->
-```
+
+``python
 """Background serial reader for CRC-protected STM32 telemetry."""
 
 from __future__ import annotations
@@ -1345,15 +1476,22 @@ class SerialWorker(QThread):
         self.requestInterruption()
         if self.isRunning():
             self.wait(1500)
+
+    def reset_diagnostics(self) -> None:
+        """Clear serial link diagnostics without reopening the COM port."""
+        self.diagnostics.reset()
+        self.diagnostics_updated.emit(self.diagnostics.snapshot())
 ```
 
 <!-- File: __init__.py | Location: src/rtm_client/ui/__init__.py -->
-```
+
+``python
 """PyQt6 application widgets."""
 ```
 
 <!-- File: calibration_dialog.py | Location: src/rtm_client/ui/calibration_dialog.py -->
-```
+
+``python
 """Dialog for two-point detector calibration (k_cal) and readiness threshold (dT_dop)."""
 
 from __future__ import annotations
@@ -1502,7 +1640,8 @@ class CalibrationDialog(QDialog):
 ```
 
 <!-- File: live_plot_widget.py | Location: src/rtm_client/ui/live_plot_widget.py -->
-```
+
+``python
 """Live plot of operational ($RTM) and retrospectively corrected ($RTM_COR) temperatures."""
 
 from __future__ import annotations
@@ -1510,7 +1649,7 @@ from __future__ import annotations
 from collections import deque
 
 import pyqtgraph as pg
-from PyQt6.QtWidgets import QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from rtm_client.core.calibration import correct_reflection
 from rtm_client.core.models import CorrectionFrame, TelemetryFrame
@@ -1522,6 +1661,7 @@ class LivePlotWidget(QWidget):
         self._raw: deque[tuple[int, float]] = deque(maxlen=capacity)
         self._corrected: deque[tuple[int, float]] = deque(maxlen=capacity)
         self._origin_ms: int | None = None
+        self._follow_live = True
 
         # Reflection-correction parameters for T_A -> T_B (eq. 2.6)
         self._apply_reflection = False
@@ -1533,6 +1673,9 @@ class LivePlotWidget(QWidget):
         self.plot.setLabel("bottom", "Time", units="s")
         self.plot.setLabel("left", "Temperature", units="°C")
         self.plot.addLegend()
+        self.plot.getViewBox().sigRangeChangedManually.connect(
+            self._on_manual_range_change
+        )
 
         self._raw_curve = self.plot.plot(
             name="Operational ($RTM)", pen=pg.mkPen("#4da3ff", width=2)
@@ -1541,9 +1684,59 @@ class LivePlotWidget(QWidget):
             name="Interpolated ($RTM_COR)", pen=pg.mkPen("#ff9f43", width=2.5)
         )
 
+        # Follow-live toggle button above the plot
+        self.follow_btn = QPushButton("Follow Live: ON")
+        self.follow_btn.setCheckable(True)
+        self.follow_btn.setChecked(True)
+        self.follow_btn.clicked.connect(self.set_follow_live)
+        self._update_follow_button_style()
+
+        controls = QHBoxLayout()
+        controls.setContentsMargins(0, 0, 0, 0)
+        controls.addStretch(1)
+        controls.addWidget(self.follow_btn)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        layout.addLayout(controls)
         layout.addWidget(self.plot)
+
+        self.plot.getViewBox().enableAutoRange(x=True, y=True)
+
+    def _on_manual_range_change(self, *_args) -> None:
+        """Pause auto-follow when the user pans or zooms the plot with the mouse."""
+        if self._follow_live:
+            self._follow_live = False
+            self.follow_btn.blockSignals(True)
+            self.follow_btn.setChecked(False)
+            self.follow_btn.blockSignals(False)
+            self._update_follow_button_style()
+
+    def set_follow_live(self, enabled: bool) -> None:
+        """Enable or disable automatic tracking of incoming live data."""
+        self._follow_live = bool(enabled)
+        self.follow_btn.blockSignals(True)
+        self.follow_btn.setChecked(self._follow_live)
+        self.follow_btn.blockSignals(False)
+        self._update_follow_button_style()
+
+        if self._follow_live:
+            self.plot.getViewBox().enableAutoRange(x=True, y=True)
+
+    def _update_follow_button_style(self) -> None:
+        if self._follow_live:
+            self.follow_btn.setText("Follow Live: ON")
+            self.follow_btn.setStyleSheet(
+                "background-color: #1e8449; color: white; font-weight: bold; "
+                "padding: 2px 10px; border-radius: 4px;"
+            )
+        else:
+            self.follow_btn.setText("Resume Follow")
+            self.follow_btn.setStyleSheet(
+                "background-color: #b9770e; color: white; font-weight: bold; "
+                "padding: 2px 10px; border-radius: 4px;"
+            )
 
     def set_reflection_params(
         self,
@@ -1559,24 +1752,17 @@ class LivePlotWidget(QWidget):
         self.plot.setTitle(f"Live temperature ({mode_label})")
         self._update_curves()
 
-    def clear(self) -> None:
-        """Reset plot buffers and shared time origin."""
-        self._raw.clear()
-        self._corrected.clear()
-        self._origin_ms = None
-        self._raw_curve.setData([], [])
-        self._corrected_curve.setData([], [])
-
     def add_frame(self, frame: TelemetryFrame | CorrectionFrame) -> None:
-        if self._origin_ms is None:
-            self._origin_ms = frame.timestamp_ms
-        elif frame.timestamp_ms < self._origin_ms:
-            self._origin_ms = frame.timestamp_ms
-
         if isinstance(frame, TelemetryFrame):
+            if self._origin_ms is None or frame.timestamp_ms < self._origin_ms:
+                self._origin_ms = frame.timestamp_ms
             self._raw.append((frame.timestamp_ms, frame.t_a_celsius))
         else:
+            # Ignore stale retrospective $RTM_COR frames from before the last reset
+            if self._origin_ms is None or frame.timestamp_ms < self._origin_ms:
+                return
             self._corrected.append((frame.timestamp_ms, frame.t_a_interp_celsius))
+
         self._update_curves()
 
     def _transform_temp(self, temp_c: float) -> float:
@@ -1594,15 +1780,33 @@ class LivePlotWidget(QWidget):
                 [(ts - origin) / 1000.0 for ts, _ in self._raw],
                 [self._transform_temp(val) for _, val in self._raw],
             )
+        else:
+            self._raw_curve.clear()
+
         if self._corrected:
             self._corrected_curve.setData(
                 [(ts - origin) / 1000.0 for ts, _ in self._corrected],
                 [self._transform_temp(val) for _, val in self._corrected],
             )
+        else:
+            self._corrected_curve.clear()
+
+        if self._follow_live:
+            self.plot.getViewBox().enableAutoRange(x=True, y=True)
+
+    def clear(self) -> None:
+        """Reset both curves, shared time origin, and re-enable live tracking."""
+        self._raw.clear()
+        self._corrected.clear()
+        self._origin_ms = None
+        self._raw_curve.clear()
+        self._corrected_curve.clear()
+        self.set_follow_live(True)
 ```
 
 <!-- File: main_window.py | Location: src/rtm_client/ui/main_window.py -->
-```
+
+``python
 """Main window for live RTM monitoring, 2D phantom scanning, Allan verification, and export."""
 
 from __future__ import annotations
@@ -1650,6 +1854,7 @@ from rtm_client.core.models import (
 )
 from rtm_client.core.protocol import (
     command_calibrate_asymmetry,
+    command_reset,
     command_set_allowed_error,
     command_set_k_cal,
     command_start,
@@ -1758,6 +1963,10 @@ class MainWindow(QMainWindow):
         self.start_btn.clicked.connect(lambda: self._send(command_start()))
         self.stop_btn = QPushButton("Stop")
         self.stop_btn.clicked.connect(lambda: self._send(command_stop()))
+
+        self.reset_study_btn = QPushButton("Reset Study")
+        self.reset_study_btn.clicked.connect(lambda: self.reset_study(restart=True))
+
         self.cal_asym_btn = QPushButton("Calibrate κ")
         self.cal_asym_btn.clicked.connect(lambda: self._send(command_calibrate_asymmetry()))
         self.cal_two_pt_btn = QPushButton("Two-Point Cal...")
@@ -1784,6 +1993,7 @@ class MainWindow(QMainWindow):
             self.export_csv_btn,
             self.export_json_btn,
             self.azure_btn,
+            self.reset_study_btn,
         ):
             toolbar.addWidget(widget)
         toolbar.addStretch(1)
@@ -2019,8 +2229,22 @@ class MainWindow(QMainWindow):
         self.mock_temp_spin.setVisible(not is_serial)
 
     def set_transport(self, transport: MockWorker | SerialWorker) -> None:
+        if self.transport is not None:
+            self._send(command_reset())
+
         self._stop_transport()
+
+        # Start a clean session whenever switching transport source (Mock <-> Serial)
+        self.reset_study(restart=False)
+
         self.transport = transport
+        source_name = (
+            "mock"
+            if isinstance(transport, MockWorker)
+            else f"serial:{transport.port}"
+        )
+        self.session.metadata["source"] = source_name
+
         transport.frame_received.connect(self.handle_frame)
         transport.error_occurred.connect(self._on_transport_error)
         if hasattr(transport, "status_message"):
@@ -2037,6 +2261,25 @@ class MainWindow(QMainWindow):
         k_cal = float(self._profile.get("k_cal", 2.33))
         if 0.01 < k_cal < 1.0e6:
             self._send(command_set_k_cal(k_cal))
+
+    def _stop_transport(self) -> None:
+        if self.transport is not None:
+            old = self.transport
+            self.transport = None
+            for sig, slot in (
+                (old.frame_received, self.handle_frame),
+                (old.error_occurred, self._on_transport_error),
+                (getattr(old, "status_message", None), self.status_bar.showMessage),
+                (getattr(old, "diagnostics_updated", None), self._on_diagnostics_updated),
+            ):
+                if sig is not None:
+                    try:
+                        sig.disconnect(slot)
+                    except TypeError:
+                        pass
+            old.stop()
+        self._set_ready_style(False)
+        self.status_bar.showMessage("Disconnected")
 
     def _connect_selected_transport(self) -> None:
         if self.mode_combo.currentIndex() == 0:
@@ -2059,13 +2302,6 @@ class MainWindow(QMainWindow):
         self._save_profile()
         self.set_transport(SerialWorker(port, baudrate=baudrate))
 
-    def _stop_transport(self) -> None:
-        if self.transport is not None:
-            self.transport.stop()
-            self.transport = None
-        self._set_ready_style(False)
-        self.status_bar.showMessage("Disconnected")
-
     def _send(self, command: str) -> None:
         if self.transport is None:
             self.status_bar.showMessage("Connect a transport before sending commands")
@@ -2078,6 +2314,10 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ Telemetry handling
 
     def handle_frame(self, frame: TelemetryFrame | CorrectionFrame) -> None:
+        sender = self.sender()
+        if sender is not None and sender is not self.transport:
+            return
+
         self.logger.log_frame(frame)
         self.live_plot.add_frame(frame)
 
@@ -2098,6 +2338,10 @@ class MainWindow(QMainWindow):
         self.status_bar.showMessage(f"Error: {message}")
 
     def _on_diagnostics_updated(self, snapshot: dict[str, int]) -> None:
+        sender = self.sender()
+        if sender is not None and sender is not self.transport:
+            return
+
         self.diag_label.setText(
             f"Live: {snapshot['total_live_frames']} | "
             f"COR: {snapshot['total_correction_frames']} | "
@@ -2372,10 +2616,55 @@ class MainWindow(QMainWindow):
         if self._upload_worker is not None and self._upload_worker.isRunning():
             self._upload_worker.wait(2000)
         super().closeEvent(event)
+
+    def reset_study(self, restart: bool = True) -> None:
+        """Start a fresh study session while keeping COM connection and calibration."""
+        self._latest_frame = None
+        self._recent_frames.clear()
+
+        session_id = datetime.now().strftime("rtm_%Y%m%d_%H%M%S")
+        self.session = SessionData(
+            session_id=session_id,
+            metadata={"profile": dict(self._profile)},
+        )
+        self.logger = SessionLogger(self.session)
+
+        # Clear live plot, 2D phantom scan, and Allan tab
+        self.live_plot.clear()
+        self.session.scan_points.clear()
+        self._refresh_thermogram()
+
+        self._allan_curve.setData([], [])
+        self._allan_low_curve.setData([], [])
+        self._allan_high_curve.setData([], [])
+        self._allan_opt_scatter.setData([])
+        self.allan_info_label.setText("Collect at least 16 live frames, then click Compute.")
+
+        # Reset status labels without dropping transport
+        self._set_ready_style(False)
+        self.metrics_label.setText(
+            "T_A: --.- °C | T_B: --.- °C | T_et: --.- °C | ΔV: -- | "
+            "κ: -.---- | τ_opt: -.-- s | σ_T: -.--- °C"
+        )
+        self.diag_label.setText("Live: 0 | COR: 0 | Drop: 0 | CRC err: 0")
+
+        if self.transport is not None and hasattr(self.transport, "reset_diagnostics"):
+            self.transport.reset_diagnostics()
+
+        if self.transport is not None:
+            self._send(command_reset())
+            if restart:
+                self._send(command_start())
+                self.status_bar.showMessage(f"New study started: {session_id}")
+            else:
+                self.status_bar.showMessage(f"Study reset: {session_id}")
+        else:
+            self.status_bar.showMessage(f"Study reset: {session_id}")
 ```
 
 <!-- File: thermogram_widget.py | Location: src/rtm_client/ui/thermogram_widget.py -->
-```
+
+``python
 """2D IDW thermogram with colorbar, isotherms, anomaly markers, and interactive scan grid."""
 
 from __future__ import annotations
@@ -2608,7 +2897,8 @@ class ThermogramWidget(QWidget):
 ```
 
 <!-- File: test_protocol_and_math.py | Location: tests/test_protocol_and_math.py -->
-```
+
+``python
 import numpy as np
 import pytest
 
@@ -2622,6 +2912,7 @@ from rtm_client.core.protocol import (
     FrameProtocolError,
     LinkDiagnostics,
     command_calibrate_asymmetry,
+    command_reset,
     command_set_allowed_error,
     command_set_k_cal,
     crc16_ccitt,
@@ -2698,6 +2989,7 @@ def test_encode_and_parse_roundtrip_for_both_frame_types() -> None:
 def test_parser_rejects_bad_crc_and_command_validation_matches_firmware() -> None:
     with pytest.raises(FrameProtocolError, match="CRC mismatch"):
         parse_frame("$RTM,17,1200,1,1,100,99,2,27.5,25,1.02,.8,.1*0000")
+    assert command_reset() == "CMD:RESET\n"
     assert command_set_k_cal(2.33) == "CMD:KCAL=2.33\n"
     assert command_set_allowed_error(0.2) == "CMD:DTDOP=0.2\n"
     with pytest.raises(ValueError):
@@ -2844,5 +3136,21 @@ def test_mock_worker_handles_calibration_and_emits_valid_rtm_cor_batch() -> None
     for cor in corrections:
         parsed_cor = parse_frame(encode_correction_frame(cor))
         assert isinstance(parsed_cor, CorrectionFrame)
-```
 
+
+def test_mock_worker_reset_clears_study_state() -> None:
+    worker = MockWorker(seed=42, target_temp_celsius=37.2)
+
+    for idx in range(15):
+        worker.step_sample(timestamp_ms=idx * 100, elapsed_seconds=idx * 0.1 + 3.0)
+        if worker._measuring:
+            worker._history.append((idx * 100, 1500.0, 1490.0, 25.0))
+    worker.diagnostics.register_error()
+
+    corrections = worker.handle_command(command_reset())
+
+    assert corrections == []
+    assert worker._frame_counter == 0
+    assert not worker._history
+    assert worker.diagnostics.snapshot()["crc_errors"] == 0
+```
