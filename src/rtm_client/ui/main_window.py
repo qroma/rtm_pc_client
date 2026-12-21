@@ -45,6 +45,7 @@ from rtm_client.core.models import (
 )
 from rtm_client.core.protocol import (
     command_calibrate_asymmetry,
+    command_reset,
     command_set_allowed_error,
     command_set_k_cal,
     command_start,
@@ -153,9 +154,10 @@ class MainWindow(QMainWindow):
         self.start_btn.clicked.connect(lambda: self._send(command_start()))
         self.stop_btn = QPushButton("Stop")
         self.stop_btn.clicked.connect(lambda: self._send(command_stop()))
+
         self.reset_study_btn = QPushButton("Reset Study")
-        self.reset_study_btn.clicked.connect(self.reset_study)
-    
+        self.reset_study_btn.clicked.connect(lambda: self.reset_study(restart=True))
+
         self.cal_asym_btn = QPushButton("Calibrate κ")
         self.cal_asym_btn.clicked.connect(lambda: self._send(command_calibrate_asymmetry()))
         self.cal_two_pt_btn = QPushButton("Two-Point Cal...")
@@ -418,8 +420,22 @@ class MainWindow(QMainWindow):
         self.mock_temp_spin.setVisible(not is_serial)
 
     def set_transport(self, transport: MockWorker | SerialWorker) -> None:
+        if self.transport is not None:
+            self._send(command_reset())
+
         self._stop_transport()
+
+        # Start a clean session whenever switching transport source (Mock <-> Serial)
+        self.reset_study(restart=False)
+
         self.transport = transport
+        source_name = (
+            "mock"
+            if isinstance(transport, MockWorker)
+            else f"serial:{transport.port}"
+        )
+        self.session.metadata["source"] = source_name
+
         transport.frame_received.connect(self.handle_frame)
         transport.error_occurred.connect(self._on_transport_error)
         if hasattr(transport, "status_message"):
@@ -436,6 +452,25 @@ class MainWindow(QMainWindow):
         k_cal = float(self._profile.get("k_cal", 2.33))
         if 0.01 < k_cal < 1.0e6:
             self._send(command_set_k_cal(k_cal))
+
+    def _stop_transport(self) -> None:
+        if self.transport is not None:
+            old = self.transport
+            self.transport = None
+            for sig, slot in (
+                (old.frame_received, self.handle_frame),
+                (old.error_occurred, self._on_transport_error),
+                (getattr(old, "status_message", None), self.status_bar.showMessage),
+                (getattr(old, "diagnostics_updated", None), self._on_diagnostics_updated),
+            ):
+                if sig is not None:
+                    try:
+                        sig.disconnect(slot)
+                    except TypeError:
+                        pass
+            old.stop()
+        self._set_ready_style(False)
+        self.status_bar.showMessage("Disconnected")
 
     def _connect_selected_transport(self) -> None:
         if self.mode_combo.currentIndex() == 0:
@@ -458,13 +493,6 @@ class MainWindow(QMainWindow):
         self._save_profile()
         self.set_transport(SerialWorker(port, baudrate=baudrate))
 
-    def _stop_transport(self) -> None:
-        if self.transport is not None:
-            self.transport.stop()
-            self.transport = None
-        self._set_ready_style(False)
-        self.status_bar.showMessage("Disconnected")
-
     def _send(self, command: str) -> None:
         if self.transport is None:
             self.status_bar.showMessage("Connect a transport before sending commands")
@@ -477,6 +505,10 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ Telemetry handling
 
     def handle_frame(self, frame: TelemetryFrame | CorrectionFrame) -> None:
+        sender = self.sender()
+        if sender is not None and sender is not self.transport:
+            return
+
         self.logger.log_frame(frame)
         self.live_plot.add_frame(frame)
 
@@ -497,6 +529,10 @@ class MainWindow(QMainWindow):
         self.status_bar.showMessage(f"Error: {message}")
 
     def _on_diagnostics_updated(self, snapshot: dict[str, int]) -> None:
+        sender = self.sender()
+        if sender is not None and sender is not self.transport:
+            return
+
         self.diag_label.setText(
             f"Live: {snapshot['total_live_frames']} | "
             f"COR: {snapshot['total_correction_frames']} | "
@@ -806,8 +842,12 @@ class MainWindow(QMainWindow):
         if self.transport is not None and hasattr(self.transport, "reset_diagnostics"):
             self.transport.reset_diagnostics()
 
-        if restart and self.transport is not None:
-            self._send(command_start())
-            self.status_bar.showMessage(f"New study started: {session_id}")
+        if self.transport is not None:
+            self._send(command_reset())
+            if restart:
+                self._send(command_start())
+                self.status_bar.showMessage(f"New study started: {session_id}")
+            else:
+                self.status_bar.showMessage(f"Study reset: {session_id}")
         else:
             self.status_bar.showMessage(f"Study reset: {session_id}")

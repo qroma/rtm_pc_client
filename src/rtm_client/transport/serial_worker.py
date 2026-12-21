@@ -100,5 +100,3 @@ class SerialWorker(QThread):
         """Clear serial link diagnostics without reopening the COM port."""
         self.diagnostics.reset()
         self.diagnostics_updated.emit(self.diagnostics.snapshot())
-
-    

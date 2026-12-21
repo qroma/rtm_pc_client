@@ -109,13 +109,13 @@ def encode_correction_frame(frame: CorrectionFrame) -> str:
 
 def format_command(command: str, value: float | None = None) -> str:
     """Format a supported firmware command with its required line ending."""
-    if command in {"START", "STOP", "CAL_ASYM"}:
+    if command in {"START", "STOP", "RESET", "CAL_ASYM"}:
         if value is not None:
             raise ValueError(f"{command} does not accept a value")
         return f"CMD:{command}\n"
     prefixes = {"KCAL": (0.01, 1.0e6), "DTDOP": (0.01, 5.0)}
     if command not in prefixes or value is None or not math.isfinite(value):
-        raise ValueError("Expected START, STOP, CAL_ASYM, KCAL=<value>, or DTDOP=<value>")
+        raise ValueError("Expected START, STOP, RESET, CAL_ASYM, KCAL=<value>, or DTDOP=<value>")
     lower, upper = prefixes[command]
     valid_range = lower < value < upper if command == "KCAL" else lower < value <= upper
     if not valid_range:
@@ -129,6 +129,10 @@ def command_start() -> str:
 
 def command_stop() -> str:
     return format_command("STOP")
+
+
+def command_reset() -> str:
+    return format_command("RESET")
 
 
 def command_calibrate_asymmetry() -> str:

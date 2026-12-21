@@ -151,6 +151,13 @@ class MockWorker(QThread):
             self._measuring = False
             self.status_message.emit("[Mock] Measurement stopped")
             return []
+        if cmd == "CMD:RESET":
+            self._history.clear()
+            self._frame_counter = 0
+            self.diagnostics.reset()
+            self.diagnostics_updated.emit(self.diagnostics.snapshot())
+            self.status_message.emit("[Mock] Study reset")
+            return []
         if cmd == "CMD:CAL_ASYM":
             return self._calibrate_asymmetry()
         if cmd.startswith("CMD:KCAL="):

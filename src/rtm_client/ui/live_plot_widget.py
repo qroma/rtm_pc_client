@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import deque
 
 import pyqtgraph as pg
-from PyQt6.QtWidgets import QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from rtm_client.core.calibration import correct_reflection
 from rtm_client.core.models import CorrectionFrame, TelemetryFrame
@@ -17,6 +17,7 @@ class LivePlotWidget(QWidget):
         self._raw: deque[tuple[int, float]] = deque(maxlen=capacity)
         self._corrected: deque[tuple[int, float]] = deque(maxlen=capacity)
         self._origin_ms: int | None = None
+        self._follow_live = True
 
         # Reflection-correction parameters for T_A -> T_B (eq. 2.6)
         self._apply_reflection = False
@@ -28,6 +29,9 @@ class LivePlotWidget(QWidget):
         self.plot.setLabel("bottom", "Time", units="s")
         self.plot.setLabel("left", "Temperature", units="°C")
         self.plot.addLegend()
+        self.plot.getViewBox().sigRangeChangedManually.connect(
+            self._on_manual_range_change
+        )
 
         self._raw_curve = self.plot.plot(
             name="Operational ($RTM)", pen=pg.mkPen("#4da3ff", width=2)
@@ -36,9 +40,59 @@ class LivePlotWidget(QWidget):
             name="Interpolated ($RTM_COR)", pen=pg.mkPen("#ff9f43", width=2.5)
         )
 
+        # Follow-live toggle button above the plot
+        self.follow_btn = QPushButton("Follow Live: ON")
+        self.follow_btn.setCheckable(True)
+        self.follow_btn.setChecked(True)
+        self.follow_btn.clicked.connect(self.set_follow_live)
+        self._update_follow_button_style()
+
+        controls = QHBoxLayout()
+        controls.setContentsMargins(0, 0, 0, 0)
+        controls.addStretch(1)
+        controls.addWidget(self.follow_btn)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        layout.addLayout(controls)
         layout.addWidget(self.plot)
+
+        self.plot.getViewBox().enableAutoRange(x=True, y=True)
+
+    def _on_manual_range_change(self, *_args) -> None:
+        """Pause auto-follow when the user pans or zooms the plot with the mouse."""
+        if self._follow_live:
+            self._follow_live = False
+            self.follow_btn.blockSignals(True)
+            self.follow_btn.setChecked(False)
+            self.follow_btn.blockSignals(False)
+            self._update_follow_button_style()
+
+    def set_follow_live(self, enabled: bool) -> None:
+        """Enable or disable automatic tracking of incoming live data."""
+        self._follow_live = bool(enabled)
+        self.follow_btn.blockSignals(True)
+        self.follow_btn.setChecked(self._follow_live)
+        self.follow_btn.blockSignals(False)
+        self._update_follow_button_style()
+
+        if self._follow_live:
+            self.plot.getViewBox().enableAutoRange(x=True, y=True)
+
+    def _update_follow_button_style(self) -> None:
+        if self._follow_live:
+            self.follow_btn.setText("Follow Live: ON")
+            self.follow_btn.setStyleSheet(
+                "background-color: #1e8449; color: white; font-weight: bold; "
+                "padding: 2px 10px; border-radius: 4px;"
+            )
+        else:
+            self.follow_btn.setText("Resume Follow")
+            self.follow_btn.setStyleSheet(
+                "background-color: #b9770e; color: white; font-weight: bold; "
+                "padding: 2px 10px; border-radius: 4px;"
+            )
 
     def set_reflection_params(
         self,
@@ -54,24 +108,17 @@ class LivePlotWidget(QWidget):
         self.plot.setTitle(f"Live temperature ({mode_label})")
         self._update_curves()
 
-    def clear(self) -> None:
-        """Reset plot buffers and shared time origin."""
-        self._raw.clear()
-        self._corrected.clear()
-        self._origin_ms = None
-        self._raw_curve.setData([], [])
-        self._corrected_curve.setData([], [])
-
     def add_frame(self, frame: TelemetryFrame | CorrectionFrame) -> None:
-        if self._origin_ms is None:
-            self._origin_ms = frame.timestamp_ms
-        elif frame.timestamp_ms < self._origin_ms:
-            self._origin_ms = frame.timestamp_ms
-
         if isinstance(frame, TelemetryFrame):
+            if self._origin_ms is None or frame.timestamp_ms < self._origin_ms:
+                self._origin_ms = frame.timestamp_ms
             self._raw.append((frame.timestamp_ms, frame.t_a_celsius))
         else:
+            # Ignore stale retrospective $RTM_COR frames from before the last reset
+            if self._origin_ms is None or frame.timestamp_ms < self._origin_ms:
+                return
             self._corrected.append((frame.timestamp_ms, frame.t_a_interp_celsius))
+
         self._update_curves()
 
     def _transform_temp(self, temp_c: float) -> float:
@@ -89,18 +136,25 @@ class LivePlotWidget(QWidget):
                 [(ts - origin) / 1000.0 for ts, _ in self._raw],
                 [self._transform_temp(val) for _, val in self._raw],
             )
+        else:
+            self._raw_curve.clear()
+
         if self._corrected:
             self._corrected_curve.setData(
                 [(ts - origin) / 1000.0 for ts, _ in self._corrected],
                 [self._transform_temp(val) for _, val in self._corrected],
             )
+        else:
+            self._corrected_curve.clear()
+
+        if self._follow_live:
+            self.plot.getViewBox().enableAutoRange(x=True, y=True)
 
     def clear(self) -> None:
-        """Reset plot buffers, shared time origin, and visible time axis."""
+        """Reset both curves, shared time origin, and re-enable live tracking."""
         self._raw.clear()
         self._corrected.clear()
         self._origin_ms = None
-        self._raw_curve.setData([], [])
-        self._corrected_curve.setData([], [])
-        self.plot.enableAutoRange(axis=pg.ViewBox.XAxis, enable=True)
-        self.plot.setXRange(0, 30, padding=0)
+        self._raw_curve.clear()
+        self._corrected_curve.clear()
+        self.set_follow_live(True)

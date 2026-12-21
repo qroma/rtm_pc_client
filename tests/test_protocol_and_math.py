@@ -11,6 +11,7 @@ from rtm_client.core.protocol import (
     FrameProtocolError,
     LinkDiagnostics,
     command_calibrate_asymmetry,
+    command_reset,
     command_set_allowed_error,
     command_set_k_cal,
     crc16_ccitt,
@@ -87,6 +88,7 @@ def test_encode_and_parse_roundtrip_for_both_frame_types() -> None:
 def test_parser_rejects_bad_crc_and_command_validation_matches_firmware() -> None:
     with pytest.raises(FrameProtocolError, match="CRC mismatch"):
         parse_frame("$RTM,17,1200,1,1,100,99,2,27.5,25,1.02,.8,.1*0000")
+    assert command_reset() == "CMD:RESET\n"
     assert command_set_k_cal(2.33) == "CMD:KCAL=2.33\n"
     assert command_set_allowed_error(0.2) == "CMD:DTDOP=0.2\n"
     with pytest.raises(ValueError):
@@ -233,3 +235,20 @@ def test_mock_worker_handles_calibration_and_emits_valid_rtm_cor_batch() -> None
     for cor in corrections:
         parsed_cor = parse_frame(encode_correction_frame(cor))
         assert isinstance(parsed_cor, CorrectionFrame)
+
+
+def test_mock_worker_reset_clears_study_state() -> None:
+    worker = MockWorker(seed=42, target_temp_celsius=37.2)
+
+    for idx in range(15):
+        worker.step_sample(timestamp_ms=idx * 100, elapsed_seconds=idx * 0.1 + 3.0)
+        if worker._measuring:
+            worker._history.append((idx * 100, 1500.0, 1490.0, 25.0))
+    worker.diagnostics.register_error()
+
+    corrections = worker.handle_command(command_reset())
+
+    assert corrections == []
+    assert worker._frame_counter == 0
+    assert not worker._history
+    assert worker.diagnostics.snapshot()["crc_errors"] == 0
