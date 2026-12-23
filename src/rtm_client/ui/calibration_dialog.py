@@ -18,13 +18,16 @@ from PyQt6.QtWidgets import (
 
 from rtm_client.core.calibration import calibrate_k_cal
 
+DEFAULT_K_CAL = 2.33
+DEFAULT_ALLOWED_ERROR_C = 0.20
+
 
 class CalibrationDialog(QDialog):
     def __init__(
         self,
         parent: QWidget | None = None,
-        current_k_cal: float = 2.33,
-        current_allowed_error: float = 0.2,
+        current_k_cal: float = DEFAULT_K_CAL,
+        current_allowed_error: float = DEFAULT_ALLOWED_ERROR_C,
         live_dv_provider: Callable[[], float | None] | None = None,
     ) -> None:
         super().__init__(parent)
@@ -32,6 +35,7 @@ class CalibrationDialog(QDialog):
         self.resize(420, 260)
         self._live_dv_provider = live_dv_provider
         self._computed_k_cal: float | None = None
+        self._was_reset = False
 
         self.temperature_low = QDoubleSpinBox()
         self.temperature_low.setRange(-273.15, 200.0)
@@ -82,10 +86,19 @@ class CalibrationDialog(QDialog):
 
         self.result_label = QLabel()
         self.buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+            QDialogButtonBox.StandardButton.Ok
+            | QDialogButtonBox.StandardButton.Cancel
+            | QDialogButtonBox.StandardButton.RestoreDefaults
         )
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
+
+        reset_button = self.buttons.button(
+            QDialogButtonBox.StandardButton.RestoreDefaults
+        )
+        if reset_button is not None:
+            reset_button.setText("Reset to Default")
+            reset_button.clicked.connect(self._reset_to_default)
 
         layout = QVBoxLayout(self)
         layout.addLayout(form)
@@ -101,6 +114,15 @@ class CalibrationDialog(QDialog):
             field.valueChanged.connect(self._update_result)
 
         self._update_result()
+
+    def _reset_to_default(self) -> None:
+        self.temperature_low.setValue(25.0)
+        self.voltage_low.setValue(0.0)
+        self.temperature_high.setValue(42.0)
+        self.voltage_high.setValue(round(DEFAULT_K_CAL * 17.0, 4))
+        self.allowed_error.setValue(DEFAULT_ALLOWED_ERROR_C)
+        self._was_reset = True
+        self.accept()
 
     def _capture_live(self, target: QDoubleSpinBox) -> None:
         if self._live_dv_provider is None:
@@ -143,3 +165,7 @@ class CalibrationDialog(QDialog):
     @property
     def allowed_error_celsius(self) -> float:
         return float(self.allowed_error.value())
+
+    @property
+    def was_reset(self) -> bool:
+        return self._was_reset

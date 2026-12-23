@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -41,6 +41,7 @@ from rtm_client.core.models import (
     CorrectionFrame,
     ScanPoint,
     SessionData,
+    SessionEvent,
     TelemetryFrame,
 )
 from rtm_client.core.protocol import (
@@ -159,7 +160,8 @@ class MainWindow(QMainWindow):
         self.reset_study_btn.clicked.connect(lambda: self.reset_study(restart=True))
 
         self.cal_asym_btn = QPushButton("Calibrate κ")
-        self.cal_asym_btn.clicked.connect(lambda: self._send(command_calibrate_asymmetry()))
+        self.cal_asym_btn.clicked.connect(self._calibrate_asymmetry)
+
         self.cal_two_pt_btn = QPushButton("Two-Point Cal...")
         self.cal_two_pt_btn.clicked.connect(self._open_calibration_dialog)
 
@@ -369,6 +371,12 @@ class MainWindow(QMainWindow):
             "k_cal": 2.33,
             "gamma_squared": 0.04,
             "T_rev_celsius": 25.0,
+            "acquisition": {
+                "dicke_freq_hz": 100,
+                "blanking_time_us": 2500,
+                "decimation_factor": 10,
+                "lna_stages": 2,
+            },
             "grid": {"step_mm": 10.0},
             "serial": {"port": "", "baudrate": 460800},
         }
@@ -575,6 +583,36 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ Calibration
 
+    def _record_event(
+        self, event_type: str, details: dict[str, Any] | None = None
+    ) -> None:
+        self.session.events.append(
+            SessionEvent(
+                event_type=event_type,
+                timestamp_ms=(
+                    self._latest_frame.timestamp_ms
+                    if self._latest_frame is not None
+                    else None
+                ),
+                frame_counter=(
+                    self._latest_frame.frame_counter
+                    if self._latest_frame is not None
+                    else None
+                ),
+                wall_time_utc=datetime.now(timezone.utc).isoformat(),
+                details=details or {},
+            )
+        )
+
+    def _calibrate_asymmetry(self) -> None:
+        prev_kappa = (
+            self._latest_frame.kappa_curr
+            if self._latest_frame is not None
+            else None
+        )
+        self._send(command_calibrate_asymmetry())
+        self._record_event("CAL_ASYM", {"kappa_before": prev_kappa})
+
     def _open_calibration_dialog(self) -> None:
         def _live_dv() -> float | None:
             if not self._recent_frames:
@@ -591,6 +629,8 @@ class MainWindow(QMainWindow):
         if dialog.exec() != CalibrationDialog.DialogCode.Accepted:
             return
 
+        prev_k_cal = float(self._profile.get("k_cal", 2.33))
+        prev_dtdop = self._allowed_error_c
         new_k_cal = dialog.k_cal
         new_dtdop = dialog.allowed_error_celsius
         self._allowed_error_c = new_dtdop
@@ -600,6 +640,21 @@ class MainWindow(QMainWindow):
         self._allan_limit_line.setPos(np.log10(new_dtdop))
         self._send(command_set_k_cal(new_k_cal))
         self._send(command_set_allowed_error(new_dtdop))
+        event_type = "TWO_POINT_CAL_RESET" if dialog.was_reset else "TWO_POINT_CAL"
+        self._record_event(
+            event_type,
+            {
+                "k_cal_before": prev_k_cal,
+                "k_cal_after": new_k_cal,
+                "dt_dop_before": prev_dtdop,
+                "dt_dop_after": new_dtdop,
+                "t_cold": dialog.temperature_low.value(),
+                "dv_cold": dialog.voltage_low.value(),
+                "t_hot": dialog.temperature_high.value(),
+                "dv_hot": dialog.voltage_high.value(),
+                "reset_to_default": dialog.was_reset,
+            },
+        )
         self.status_bar.showMessage(
             f"Sent calibration: k_cal={new_k_cal:.6g}, ΔT_dop={new_dtdop:.2f} °C"
         )
@@ -757,6 +812,10 @@ class MainWindow(QMainWindow):
         )
         if not path:
             return
+        self.session.metadata["profile"] = dict(self._profile)
+        self.session.metadata["exported_at_utc"] = datetime.now(timezone.utc).isoformat()
+        if self.transport is not None and hasattr(self.transport, "diagnostics"):
+            self.session.metadata["diagnostics"] = self.transport.diagnostics.snapshot()
         saved = export_session_json(self.session, path)
         self.status_bar.showMessage(f"Exported JSON: {saved}")
 

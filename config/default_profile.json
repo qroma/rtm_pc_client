@@ -1,7 +1,13 @@
 {
-  "k_cal": 11.707272727272725,
+  "k_cal": 2.33001,
   "gamma_squared": 0.03,
-  "T_rev_celsius": 25.1,
+  "T_rev_celsius": 25.3,
+  "acquisition": {
+    "dicke_freq_hz": 100,
+    "blanking_time_us": 2500,
+    "decimation_factor": 10,
+    "lna_stages": 2
+  },
   "grid": {
     "x_min_mm": 0.0,
     "x_max_mm": 100.0,
