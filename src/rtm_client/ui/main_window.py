@@ -646,6 +646,7 @@ class MainWindow(QMainWindow):
             {
                 "k_cal_before": prev_k_cal,
                 "k_cal_after": new_k_cal,
+                "manual_k_cal_override": dialog.is_manual_k_cal,
                 "dt_dop_before": prev_dtdop,
                 "dt_dop_after": new_dtdop,
                 "t_cold": dialog.temperature_low.value(),
@@ -655,8 +656,10 @@ class MainWindow(QMainWindow):
                 "reset_to_default": dialog.was_reset,
             },
         )
+        mode_tag = " (manual)" if dialog.is_manual_k_cal else ""
         self.status_bar.showMessage(
-            f"Sent calibration: k_cal={new_k_cal:.6g}, ΔT_dop={new_dtdop:.2f} °C"
+            f"Sent calibration: k_cal={new_k_cal:.6g}{mode_tag}, "
+            f"ΔT_dop={new_dtdop:.2f} °C"
         )
 
     # ------------------------------------------------------------------ 2D Phantom scan
