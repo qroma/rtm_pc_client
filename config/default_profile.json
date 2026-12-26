@@ -1,7 +1,7 @@
 {
   "k_cal": 1.21,
   "gamma_squared": 0.03,
-  "T_rev_celsius": 18.8,
+  "T_rev_celsius": 25.0,
   "acquisition": {
     "dicke_freq_hz": 2,
     "blanking_time_us": 200000,

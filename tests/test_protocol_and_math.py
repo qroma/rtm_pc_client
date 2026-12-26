@@ -1,3 +1,5 @@
+import csv
+
 import numpy as np
 import pytest
 
@@ -6,7 +8,7 @@ from rtm_client.core.allan import (
     compare_with_mcu,
     find_allan_optimum,
 )
-from rtm_client.core.models import CorrectionFrame, ScanPoint, TelemetryFrame
+from rtm_client.core.models import CorrectionFrame, ScanPoint, SessionData, TelemetryFrame
 from rtm_client.core.protocol import (
     FrameProtocolError,
     LinkDiagnostics,
@@ -26,7 +28,9 @@ from rtm_client.core.spatial import (
     neyman_pearson_detect,
     neyman_pearson_threshold,
 )
+from rtm_client.core.storage import export_session_csv
 from rtm_client.transport.mock_worker import MockWorker
+from rtm_client.ui.main_window import _estimate_sample_period_s
 
 
 def _frame(payload: str) -> str:
@@ -43,6 +47,15 @@ def test_parse_firmware_telemetry_and_correction_frames() -> None:
     assert telemetry.frame_counter == 17
     assert telemetry.is_ready is True
     assert telemetry.t_a_celsius == 27.5
+    assert telemetry.rfi_rejected is False
+    assert telemetry.rfi_reject_count == 0
+
+    telemetry_with_rfi = parse_frame(
+        _frame("$RTM,18,1300,1,1,100.0,99.0,2.0,27.5,25.0,1.02,0.8,0.1,1,4")
+    )
+    assert isinstance(telemetry_with_rfi, TelemetryFrame)
+    assert telemetry_with_rfi.rfi_rejected is True
+    assert telemetry_with_rfi.rfi_reject_count == 4
 
     correction = parse_frame(_frame("$RTM_COR,1100,1.5,26.2,1.01"))
     assert isinstance(correction, CorrectionFrame)
@@ -65,6 +78,8 @@ def test_encode_and_parse_roundtrip_for_both_frame_types() -> None:
         kappa_curr=1.047123,
         tau_opt_sec=0.64,
         sigma_t_opt=0.095,
+        rfi_rejected=True,
+        rfi_reject_count=7,
     )
     cor = CorrectionFrame(
         timestamp_ms=4200,
@@ -81,9 +96,48 @@ def test_encode_and_parse_roundtrip_for_both_frame_types() -> None:
     assert isinstance(parsed_live, TelemetryFrame)
     assert parsed_live.frame_counter == 42
     assert parsed_live.t_a_celsius == pytest.approx(36.6, abs=1e-4)
+    assert parsed_live.rfi_rejected is True
+    assert parsed_live.rfi_reject_count == 7
     assert isinstance(parsed_cor, CorrectionFrame)
     assert parsed_cor.k_interp == pytest.approx(1.04689, abs=1e-6)
 
+
+def test_csv_export_includes_rfi_telemetry_fields(tmp_path) -> None:
+    frame = TelemetryFrame(
+        frame_counter=1,
+        timestamp_ms=100,
+        mode=1,
+        is_ready=True,
+        v_ant_mv=1500.0,
+        v_et_mv=1499.0,
+        dv_cor_mv=1.0,
+        t_a_celsius=26.0,
+        t_et_celsius=25.0,
+        kappa_curr=1.0,
+        tau_opt_sec=0.5,
+        sigma_t_opt=0.1,
+        rfi_rejected=True,
+        rfi_reject_count=3,
+    )
+    session = SessionData(session_id="csv-rfi", telemetry=[frame])
+
+    path = export_session_csv(session, tmp_path / "session.csv")
+    with path.open(encoding="utf-8", newline="") as source:
+        rows = list(csv.DictReader(source))
+
+    assert rows[0]["rfi_rejected"] == "True"
+    assert rows[0]["rfi_reject_count"] == "3"
+
+
+def test_allan_sample_period_uses_median_timestamps_and_profile_fallback() -> None:
+    frames = [
+        TelemetryFrame(counter, timestamp, 1, True, 0, 0, 0, 0, 0, 0, 0, 0)
+        for counter, timestamp in enumerate((0, 500, 1000, 6000, 6500), start=1)
+    ]
+    assert _estimate_sample_period_s(frames, {}) == pytest.approx(0.5)
+    assert _estimate_sample_period_s(
+        frames[:1], {"dicke_freq_hz": 2, "decimation_factor": 1}
+    ) == pytest.approx(0.5)
 
 def test_parser_rejects_bad_crc_and_command_validation_matches_firmware() -> None:
     with pytest.raises(FrameProtocolError, match="CRC mismatch"):

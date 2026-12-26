@@ -28,7 +28,8 @@ def export_session_csv(session: SessionData, path: str | Path) -> Path:
     fields = (
         "record_type", "frame_counter", "timestamp_ms", "mode", "is_ready",
         "v_ant_mv", "v_et_mv", "dv_cor_mv", "t_a_celsius", "t_et_celsius",
-        "kappa_curr", "tau_opt_sec", "sigma_t_opt", "dv_interp",
+        "kappa_curr", "tau_opt_sec", "sigma_t_opt", "rfi_rejected",
+        "rfi_reject_count", "dv_interp",
         "t_a_interp_celsius", "k_interp", "x_mm", "y_mm",
         "temperature_celsius",
     )

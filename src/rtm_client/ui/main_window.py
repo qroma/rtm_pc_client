@@ -68,6 +68,22 @@ def _default_profile_path() -> Path:
     return Path(__file__).resolve().parents[3] / "config" / "default_profile.json"
 
 
+def _estimate_sample_period_s(
+    frames: list[TelemetryFrame], acquisition: dict[str, Any]
+) -> float:
+    dts_ms = [
+        curr.timestamp_ms - prev.timestamp_ms
+        for prev, curr in zip(frames, frames[1:])
+        if curr.timestamp_ms > prev.timestamp_ms
+    ]
+    if dts_ms:
+        return float(np.median(dts_ms)) / 1000.0
+
+    freq_hz = float(acquisition.get("dicke_freq_hz", 10))
+    decimation_factor = float(acquisition.get("decimation_factor", 1))
+    return decimation_factor / freq_hz if freq_hz > 0 else 0.1
+
+
 class _AzureUploadWorker(QThread):
     finished_ok = pyqtSignal(str)
     failed = pyqtSignal(str)
@@ -114,6 +130,13 @@ class MainWindow(QMainWindow):
         self._upload_worker: _AzureUploadWorker | None = None
         self._latest_frame: TelemetryFrame | None = None
         self._recent_frames: deque[TelemetryFrame] = deque(maxlen=20)
+        self._rfi_reject_count = 0
+        self._diagnostics_snapshot = {
+            "total_live_frames": 0,
+            "total_correction_frames": 0,
+            "dropped_frames": 0,
+            "crc_errors": 0,
+        }
         self._allowed_error_c = 0.20
         self._t_rev_initialized = False
 
@@ -202,7 +225,7 @@ class MainWindow(QMainWindow):
             "T_A: --.- °C | T_B: --.- °C | T_et: --.- °C | ΔV: -- | "
             "κ: -.---- | τ_opt: -.-- s | σ_T: -.--- °C"
         )
-        self.diag_label = QLabel("Live: 0 | COR: 0 | Drop: 0 | CRC err: 0")
+        self.diag_label = QLabel("Live: 0 | COR: 0 | RFI: 0 | Drop: 0 | CRC err: 0")
 
         self.refl_checkbox = QCheckBox("Apply |Γ|²")
         self.refl_checkbox.toggled.connect(self._on_reflection_changed)
@@ -527,6 +550,8 @@ class MainWindow(QMainWindow):
         self.live_plot.add_frame(frame)
 
         if isinstance(frame, TelemetryFrame):
+            self._rfi_reject_count = frame.rfi_reject_count
+            self._update_diagnostics_label()
             self._latest_frame = frame
             self._recent_frames.append(frame)
             self._set_ready_style(frame.is_ready)
@@ -547,9 +572,15 @@ class MainWindow(QMainWindow):
         if sender is not None and sender is not self.transport:
             return
 
+        self._diagnostics_snapshot = snapshot
+        self._update_diagnostics_label()
+
+    def _update_diagnostics_label(self) -> None:
+        snapshot = self._diagnostics_snapshot
         self.diag_label.setText(
             f"Live: {snapshot['total_live_frames']} | "
             f"COR: {snapshot['total_correction_frames']} | "
+            f"RFI: {self._rfi_reject_count} | "
             f"Drop: {snapshot['dropped_frames']} | "
             f"CRC err: {snapshot['crc_errors']}"
         )
@@ -621,9 +652,11 @@ class MainWindow(QMainWindow):
 
     def _open_calibration_dialog(self) -> None:
         def _live_dv() -> float | None:
-            if not self._recent_frames:
+            recent = [
+                frame for frame in self._recent_frames if not frame.rfi_rejected
+            ][-10:]
+            if not recent:
                 return None
-            recent = list(self._recent_frames)[-10:]
             return float(np.mean([f.dv_cor_mv for f in recent], dtype=np.float64))
 
         dialog = CalibrationDialog(
@@ -684,11 +717,12 @@ class MainWindow(QMainWindow):
         )
 
     def _capture_scan_point(self) -> None:
-        if not self._recent_frames:
-            self.status_bar.showMessage("No live telemetry available to capture")
+        valid_frames = [frame for frame in self._recent_frames if not frame.rfi_rejected]
+        recent = valid_frames[-10:]
+        if not recent:
+            self.status_bar.showMessage("No valid live telemetry available to capture")
             return
 
-        recent = list(self._recent_frames)[-10:]
         mean_ta = float(np.mean([f.t_a_celsius for f in recent], dtype=np.float64))
         temp_c = self._apply_reflection(mean_ta)
         x_mm = float(self.scan_x_spin.value())
@@ -760,8 +794,9 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ Allan tab
 
     def _compute_allan_plot(self) -> None:
+        valid_frames = [frame for frame in self.session.telemetry if not frame.rfi_rejected]
         samples = [
-            self._apply_reflection(f.t_a_celsius) for f in self.session.telemetry
+            self._apply_reflection(frame.t_a_celsius) for frame in valid_frames
         ]
         if len(samples) < 16:
             self.allan_info_label.setText(
@@ -769,7 +804,11 @@ class MainWindow(QMainWindow):
             )
             return
 
-        points = allan_deviation(samples, sample_period_seconds=0.1)
+        acquisition = self._profile.get("acquisition", {})
+        if not isinstance(acquisition, dict):
+            acquisition = {}
+        sample_period_s = _estimate_sample_period_s(valid_frames, acquisition)
+        points = allan_deviation(samples, sample_period_seconds=sample_period_s)
         if not points:
             return
         optimum = find_allan_optimum(points, allowed_error_celsius=self._allowed_error_c)
@@ -880,6 +919,13 @@ class MainWindow(QMainWindow):
         """Start a fresh study session while keeping COM connection and calibration."""
         self._latest_frame = None
         self._recent_frames.clear()
+        self._rfi_reject_count = 0
+        self._diagnostics_snapshot = {
+            "total_live_frames": 0,
+            "total_correction_frames": 0,
+            "dropped_frames": 0,
+            "crc_errors": 0,
+        }
         self._t_rev_initialized = False
 
         session_id = datetime.now().strftime("rtm_%Y%m%d_%H%M%S")
@@ -906,7 +952,7 @@ class MainWindow(QMainWindow):
             "T_A: --.- °C | T_B: --.- °C | T_et: --.- °C | ΔV: -- | "
             "κ: -.---- | τ_opt: -.-- s | σ_T: -.--- °C"
         )
-        self.diag_label.setText("Live: 0 | COR: 0 | Drop: 0 | CRC err: 0")
+        self.diag_label.setText("Live: 0 | COR: 0 | RFI: 0 | Drop: 0 | CRC err: 0")
 
         if self.transport is not None and hasattr(self.transport, "reset_diagnostics"):
             self.transport.reset_diagnostics()

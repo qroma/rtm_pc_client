@@ -50,7 +50,7 @@ def parse_frame(line: str | bytes) -> TelemetryFrame | CorrectionFrame:
     """Validate a wire frame and return its typed representation."""
     fields = _validated_payload(line)
     try:
-        if fields[0] == "RTM" and len(fields) == 13:
+        if fields[0] == "RTM" and len(fields) in (13, 15):
             values = [float(value) for value in fields[1:]]
             if not all(math.isfinite(value) for value in values):
                 raise FrameProtocolError("Telemetry values must be finite")
@@ -67,6 +67,8 @@ def parse_frame(line: str | bytes) -> TelemetryFrame | CorrectionFrame:
                 kappa_curr=values[9],
                 tau_opt_sec=values[10],
                 sigma_t_opt=values[11],
+                rfi_rejected=bool(int(fields[13])) if len(fields) > 13 else False,
+                rfi_reject_count=int(fields[14]) if len(fields) > 14 else 0,
             )
         if fields[0] == "RTM_COR" and len(fields) == 5:
             values = [float(value) for value in fields[1:]]
@@ -91,7 +93,8 @@ def encode_telemetry_frame(frame: TelemetryFrame) -> str:
         f"$RTM,{frame.frame_counter},{frame.timestamp_ms},{frame.mode},"
         f"{int(frame.is_ready)},{frame.v_ant_mv:.4f},{frame.v_et_mv:.4f},"
         f"{frame.dv_cor_mv:.4f},{frame.t_a_celsius:.4f},{frame.t_et_celsius:.3f},"
-        f"{frame.kappa_curr:.6f},{frame.tau_opt_sec:.3f},{frame.sigma_t_opt:.4f}"
+        f"{frame.kappa_curr:.6f},{frame.tau_opt_sec:.3f},{frame.sigma_t_opt:.4f},"
+        f"{int(frame.rfi_rejected)},{frame.rfi_reject_count}"
     )
     checksum = crc16_ccitt(payload.encode("ascii"))
     return f"{payload}*{checksum:04X}\r\n"

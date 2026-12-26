@@ -36,14 +36,22 @@ project.
 ## Features
 
 - Live operational and retrospectively corrected temperature plots.
+- RFI reject count in link diagnostics; rejected samples are omitted from the
+  live plot, calibration readout, 2D point captures, and PC Allan-deviation
+  calculation.
 - Optional follow-live plotting with manual pan/zoom pause and resume.
 - Phantom-grid point capture, temperature interpolation, and anomaly detection.
-- Float64 Allan-deviation calculation and MCU/PC result comparison.
+- Float64 Allan-deviation calculation with sample cadence estimated from
+  telemetry timestamps, plus MCU/PC result comparison.
 - Session export to CSV or JSON and optional Azure Blob upload.
+- Telemetry exports preserve the per-frame RFI flag and cumulative reject
+  count.
 - Mock or serial transport selection with stale transport callbacks removed
   when switching or disconnecting.
 - `Reset Study` starts a fresh PC session and sends `CMD:RESET` to the active
   mock or serial transport. Calibration profile values are preserved.
+- `T_rev` initializes from the first valid reference-temperature reading after
+  connection or study reset, then remains editable for the rest of the study.
 
 ## Transport behavior
 
@@ -51,6 +59,10 @@ The mock transport implements the same START, STOP, RESET, calibration, KCAL,
 and DTDOP commands as the serial transport. Switching transports first resets
 the active device or mock, resets the PC study session, and then connects the
 selected transport.
+
+The serial parser accepts both the original `$RTM` frame and the extended
+frame with `rfi_rejected` and `rfi_reject_count` fields, so it can read logs or
+devices using either format.
 
 ## Tests
 

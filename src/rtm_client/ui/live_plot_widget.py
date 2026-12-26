@@ -110,6 +110,8 @@ class LivePlotWidget(QWidget):
 
     def add_frame(self, frame: TelemetryFrame | CorrectionFrame) -> None:
         if isinstance(frame, TelemetryFrame):
+            if frame.rfi_rejected:
+                return
             if self._origin_ms is None or frame.timestamp_ms < self._origin_ms:
                 self._origin_ms = frame.timestamp_ms
             self._raw.append((frame.timestamp_ms, frame.t_a_celsius))

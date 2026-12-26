@@ -20,6 +20,8 @@ class TelemetryFrame:
     kappa_curr: float
     tau_opt_sec: float
     sigma_t_opt: float
+    rfi_rejected: bool = False
+    rfi_reject_count: int = 0
 
 
 @dataclass(slots=True)
