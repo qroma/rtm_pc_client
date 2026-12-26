@@ -115,6 +115,7 @@ class MainWindow(QMainWindow):
         self._latest_frame: TelemetryFrame | None = None
         self._recent_frames: deque[TelemetryFrame] = deque(maxlen=20)
         self._allowed_error_c = 0.20
+        self._t_rev_initialized = False
 
         session_id = datetime.now().strftime("rtm_%Y%m%d_%H%M%S")
         self.session = SessionData(
@@ -517,6 +518,11 @@ class MainWindow(QMainWindow):
         if sender is not None and sender is not self.transport:
             return
 
+        if isinstance(frame, TelemetryFrame) and not self._t_rev_initialized:
+            if 0.0 < frame.t_et_celsius < 60.0:
+                self._t_rev_initialized = True
+                self.t_rev_spin.setValue(frame.t_et_celsius)
+
         self.logger.log_frame(frame)
         self.live_plot.add_frame(frame)
 
@@ -874,6 +880,7 @@ class MainWindow(QMainWindow):
         """Start a fresh study session while keeping COM connection and calibration."""
         self._latest_frame = None
         self._recent_frames.clear()
+        self._t_rev_initialized = False
 
         session_id = datetime.now().strftime("rtm_%Y%m%d_%H%M%S")
         self.session = SessionData(
